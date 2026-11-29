@@ -5,6 +5,7 @@ import { Server } from "socket.io";
 import mongoose from "mongoose";
 import cors from "cors";
 import userRoutes from "./routes/users.routes.js";
+import initSocketManager from "./controllers/socketManager.js";
 
 const PORT = process.env.PORT || 8000;
 const MONGO_URL = process.env.MONGO_URL;
@@ -13,7 +14,7 @@ const CLIENT_ORIGIN = process.env.CLIENT_ORIGIN || "http://localhost:3000";
 const app = express();
 const server = createServer(app);
 
-// Socket.IO instance. Signaling handlers will live in controllers/socketManager.js (Phase 2).
+// Socket.IO instance; signaling and chat handlers live in controllers/socketManager.js.
 const io = new Server(server, {
   cors: {
     origin: CLIENT_ORIGIN,
@@ -48,11 +49,7 @@ app.use((err, req, res, _next) => {
   res.status(500).json({ message: "Internal server error" });
 });
 
-// Phase 0 handshake check only; replaced by socketManager.js in Phase 2.
-io.on("connection", (socket) => {
-  console.log(`[socket] connected: ${socket.id}`);
-  socket.on("disconnect", () => console.log(`[socket] disconnected: ${socket.id}`));
-});
+initSocketManager(io);
 
 const start = async () => {
   if (!MONGO_URL) {

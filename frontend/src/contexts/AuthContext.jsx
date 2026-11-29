@@ -130,6 +130,9 @@ export function AuthProvider({ children }) {
     [authed]
   );
 
+  // Current session token, for the Socket.IO handshake in VideoMeet.
+  const getToken = useCallback(() => readToken(), []);
+
   const value = useMemo(
     () => ({
       user,
@@ -140,8 +143,9 @@ export function AuthProvider({ children }) {
       logout,
       getHistory,
       addToHistory,
+      getToken,
     }),
-    [user, loading, register, login, logout, getHistory, addToHistory]
+    [user, loading, register, login, logout, getHistory, addToHistory, getToken]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

@@ -27,6 +27,24 @@ const isTokenValid = (token) => {
   }
 };
 
+// ---------- Session helpers ----------
+
+// Resolves a bearer token to its user, or null if invalid/revoked.
+// Also used by socketManager.js to identify signed-in socket clients.
+export const getUserFromToken = async (token) => {
+  if (typeof token !== "string" || !token) return null;
+  let payload;
+  try {
+    payload = jwt.verify(token, getSecret());
+  } catch {
+    return null;
+  }
+  const user = await User.findById(payload.sub).select("+token");
+  // The token must match the one stored on the user so logout revokes it.
+  if (!user || user.token !== token) return null;
+  return user;
+};
+
 // ---------- Middleware ----------
 
 export const requireAuth = async (req, res, next) => {
@@ -36,16 +54,8 @@ export const requireAuth = async (req, res, next) => {
     return res.status(401).json({ message: "Authentication required" });
   }
 
-  let payload;
-  try {
-    payload = jwt.verify(token, getSecret());
-  } catch {
-    return res.status(401).json({ message: "Invalid or expired token" });
-  }
-
-  const user = await User.findById(payload.sub).select("+token");
-  // The token must match the one stored on the user so logout revokes it.
-  if (!user || user.token !== token) {
+  const user = await getUserFromToken(token);
+  if (!user) {
     return res.status(401).json({ message: "Invalid or expired token" });
   }
 
@@ -170,4 +180,12 @@ export const addToHistory = async (req, res) => {
 
   const meeting = await Meeting.create({ meetingCode, hostUser: userId });
   return res.status(201).json({ meeting: { id: meeting._id, meetingCode, isHost: true } });
+};
+
+// Marks the active meeting(s) for a code as ended. Called by socketManager.js
+// once the last participant has left the call.
+export const endActiveMeeting = async (meetingCode) => {
+  if (!MEETING_CODE_RE.test(meetingCode)) return 0;
+  const result = await Meeting.updateMany({ meetingCode, endTime: null }, { $set: { endTime: new Date() } });
+  return result.modifiedCount;
 };
