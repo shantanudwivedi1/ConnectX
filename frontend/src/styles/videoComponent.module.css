@@ -795,7 +795,7 @@
     flex-direction: column;
   }
 
-  .lobbyActions .btn {
+  .lobbyActions :global(.btn) {
     width: 100%;
   }
 

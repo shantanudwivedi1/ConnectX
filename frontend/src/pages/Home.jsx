@@ -8,7 +8,7 @@ import { generateMeetingCode, normalizeMeetingCode } from "../utils/meetingCode.
 const formatDate = (value) =>
   new Date(value).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 
-function Home() {
+function HomePage() {
   const navigate = useNavigate();
   const { user, logout, getHistory, addToHistory } = useAuth();
   // e.g. "The host removed you from the meeting." passed from VideoMeet
@@ -190,4 +190,5 @@ function Home() {
   );
 }
 
-export default withAuth(Home);
+const Home = withAuth(HomePage);
+export default Home;

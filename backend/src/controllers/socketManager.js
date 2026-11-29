@@ -115,6 +115,38 @@ const cancelMeetingEnd = (meetingCode) => {
   }
 };
 
+// Per-socket event budgets: { event: [max events, window ms] }. Generous for real
+// use (ICE candidates arrive in bursts), tight enough to stop floods.
+const RATE_LIMITS = {
+  "join-request": [10, 60_000],
+  signal: [400, 10_000],
+  "chat-message": [8, 5_000],
+  "media-state": [30, 10_000],
+  "recording-state": [10, 10_000],
+  moderation: [30, 10_000],
+};
+
+// Fixed-window counter stored on the socket. Returns false when over budget.
+const allow = (socket, bucket) => {
+  const [max, windowMs] = RATE_LIMITS[bucket];
+  const now = Date.now();
+  const counters = (socket.data.rate ||= {});
+  const c = counters[bucket];
+  if (!c || now - c.start >= windowMs) {
+    counters[bucket] = { start: now, count: 1, warned: false };
+    return true;
+  }
+  c.count += 1;
+  if (c.count <= max) return true;
+  if (!c.warned) {
+    c.warned = true;
+    socket.emit("call-error", {
+      message: bucket === "chat-message" ? "You're sending messages too quickly." : "Too many requests. Slow down.",
+    });
+  }
+  return false;
+};
+
 // Returns the rejoin entry for a valid token (single use), or null.
 const consumeRejoinToken = (room, token) => {
   if (typeof token !== "string" || !token) return null;
@@ -315,6 +347,7 @@ export default function initSocketManager(io) {
     }
 
     socket.on("join-request", async (payload) => {
+      if (!allow(socket, "join-request")) return;
       const meetingCode = cleanCode(payload?.meetingCode);
       if (!MEETING_CODE_RE.test(meetingCode)) {
         socket.emit("call-error", { message: "Invalid meeting code" });
@@ -377,6 +410,7 @@ export default function initSocketManager(io) {
     });
 
     socket.on("admit-user", (payload) => {
+      if (!allow(socket, "moderation")) return;
       const ctx = hostContext(socket, payload?.socketId);
       if (!ctx) return;
       const entry = ctx.room.waiting.get(payload.socketId);
@@ -392,6 +426,7 @@ export default function initSocketManager(io) {
     });
 
     socket.on("reject-user", (payload) => {
+      if (!allow(socket, "moderation")) return;
       const ctx = hostContext(socket, payload?.socketId);
       if (!ctx || !ctx.room.waiting.has(payload.socketId)) return;
       ctx.room.waiting.delete(payload.socketId);
@@ -401,6 +436,7 @@ export default function initSocketManager(io) {
     });
 
     socket.on("force-mute", (payload) => {
+      if (!allow(socket, "moderation")) return;
       const ctx = hostContext(socket, payload?.socketId);
       const target = ctx && ctx.room.participants.get(payload.socketId);
       if (!target) return;
@@ -411,6 +447,7 @@ export default function initSocketManager(io) {
     });
 
     socket.on("kick-participant", (payload) => {
+      if (!allow(socket, "moderation")) return;
       const ctx = hostContext(socket, payload?.socketId);
       if (!ctx || !ctx.room.participants.has(payload.socketId)) return;
       const target = io.sockets.sockets.get(payload.socketId);
@@ -422,6 +459,7 @@ export default function initSocketManager(io) {
     });
 
     socket.on("signal", (payload) => {
+      if (!allow(socket, "signal")) return;
       const meetingCode = socketRooms.get(socket.id);
       const to = payload?.to;
       if (!meetingCode || typeof to !== "string" || to === socket.id) return;
@@ -437,6 +475,7 @@ export default function initSocketManager(io) {
     });
 
     socket.on("chat-message", (payload) => {
+      if (!allow(socket, "chat-message")) return;
       const meetingCode = socketRooms.get(socket.id);
       const room = meetingCode && rooms.get(meetingCode);
       if (!room) return;
@@ -460,6 +499,7 @@ export default function initSocketManager(io) {
     });
 
     socket.on("recording-state", (payload) => {
+      if (!allow(socket, "recording-state")) return;
       const meetingCode = socketRooms.get(socket.id);
       const participant = meetingCode && rooms.get(meetingCode)?.participants.get(socket.id);
       if (!participant) return;
@@ -469,6 +509,7 @@ export default function initSocketManager(io) {
     });
 
     socket.on("media-state", (payload) => {
+      if (!allow(socket, "media-state")) return;
       const meetingCode = socketRooms.get(socket.id);
       const participant = meetingCode && rooms.get(meetingCode)?.participants.get(socket.id);
       if (!participant) return;

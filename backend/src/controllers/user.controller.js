@@ -2,6 +2,7 @@ import bcrypt from "bcrypt";
 import jwt from "jsonwebtoken";
 import User from "../models/user.model.js";
 import Meeting from "../models/meeting.model.js";
+import config from "../config.js";
 
 const SALT_ROUNDS = 10;
 const TOKEN_TTL = "7d";
@@ -10,19 +11,21 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const MAX_EMAIL_LENGTH = 254;
 const MEETING_CODE_RE = /^[a-z0-9-]{3,32}$/;
 
-const getSecret = () => {
-  const secret = process.env.JWT_SECRET;
-  if (!secret) throw new Error("JWT_SECRET is not set");
-  return secret;
-};
+const JWT_ALGORITHM = "HS256";
+const getSecret = () => config.jwtSecret;
+
+// Compared against when the email doesn't exist, so a failed login takes the
+// same time either way and doesn't reveal which emails have accounts.
+const DUMMY_HASH = bcrypt.hashSync("connectx-timing-equalizer", SALT_ROUNDS);
 
 const asString = (value) => (typeof value === "string" ? value.trim() : "");
 
-const issueToken = (userId) => jwt.sign({ sub: String(userId) }, getSecret(), { expiresIn: TOKEN_TTL });
+const issueToken = (userId) =>
+  jwt.sign({ sub: String(userId) }, getSecret(), { expiresIn: TOKEN_TTL, algorithm: JWT_ALGORITHM });
 
 const isTokenValid = (token) => {
   try {
-    jwt.verify(token, getSecret());
+    jwt.verify(token, getSecret(), { algorithms: [JWT_ALGORITHM] });
     return true;
   } catch {
     return false;
@@ -37,7 +40,7 @@ export const getUserFromToken = async (token) => {
   if (typeof token !== "string" || !token) return null;
   let payload;
   try {
-    payload = jwt.verify(token, getSecret());
+    payload = jwt.verify(token, getSecret(), { algorithms: [JWT_ALGORITHM] });
   } catch {
     return null;
   }
@@ -115,10 +118,13 @@ export const login = async (req, res) => {
   if (!email || !password) {
     return res.status(400).json({ message: "Email and password are required" });
   }
+  if (email.length > MAX_EMAIL_LENGTH || password.length > 72) {
+    return res.status(401).json({ message: "Invalid email or password" });
+  }
 
   const user = await User.findOne({ email }).select("+password +token");
-  const ok = user ? await bcrypt.compare(password, user.password) : false;
-  if (!ok) {
+  const ok = await bcrypt.compare(password, user ? user.password : DUMMY_HASH);
+  if (!ok || !user) {
     return res.status(401).json({ message: "Invalid email or password" });
   }
 

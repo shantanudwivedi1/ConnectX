@@ -22,7 +22,6 @@ const parseIceServers = () => {
 };
 
 const environment = {
-  isProduction: import.meta.env.PROD,
   backendUrl,
   apiBaseUrl: `${backendUrl}/api/v1`,
   socketUrl: backendUrl,
