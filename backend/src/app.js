@@ -4,6 +4,7 @@ import { createServer } from "node:http";
 import { Server } from "socket.io";
 import mongoose from "mongoose";
 import cors from "cors";
+import userRoutes from "./routes/users.routes.js";
 
 const PORT = process.env.PORT || 8000;
 const MONGO_URL = process.env.MONGO_URL;
@@ -30,6 +31,21 @@ app.get("/health", (req, res) => {
     status: "ok",
     mongo: mongoose.connection.readyState === 1 ? "connected" : "disconnected",
   });
+});
+
+app.use("/api/v1/users", userRoutes);
+
+app.use((req, res) => {
+  res.status(404).json({ message: "Not found" });
+});
+
+// Express 5 forwards rejected async handlers here.
+app.use((err, req, res, _next) => {
+  if (err?.type === "entity.parse.failed") {
+    return res.status(400).json({ message: "Invalid JSON body" });
+  }
+  console.error("[error]", err);
+  res.status(500).json({ message: "Internal server error" });
 });
 
 // Phase 0 handshake check only; replaced by socketManager.js in Phase 2.

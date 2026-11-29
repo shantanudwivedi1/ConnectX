@@ -1,0 +1,173 @@
+import bcrypt from "bcrypt";
+import jwt from "jsonwebtoken";
+import User from "../models/user.model.js";
+import Meeting from "../models/meeting.model.js";
+
+const SALT_ROUNDS = 10;
+const TOKEN_TTL = "7d";
+const USERNAME_RE = /^[a-z0-9_.-]{3,32}$/;
+const MEETING_CODE_RE = /^[a-z0-9-]{3,32}$/;
+
+const getSecret = () => {
+  const secret = process.env.JWT_SECRET;
+  if (!secret) throw new Error("JWT_SECRET is not set");
+  return secret;
+};
+
+const asString = (value) => (typeof value === "string" ? value.trim() : "");
+
+const issueToken = (userId) => jwt.sign({ sub: String(userId) }, getSecret(), { expiresIn: TOKEN_TTL });
+
+const isTokenValid = (token) => {
+  try {
+    jwt.verify(token, getSecret());
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+// ---------- Middleware ----------
+
+export const requireAuth = async (req, res, next) => {
+  const header = req.headers.authorization || "";
+  const [scheme, token] = header.split(" ");
+  if (scheme !== "Bearer" || !token) {
+    return res.status(401).json({ message: "Authentication required" });
+  }
+
+  let payload;
+  try {
+    payload = jwt.verify(token, getSecret());
+  } catch {
+    return res.status(401).json({ message: "Invalid or expired token" });
+  }
+
+  const user = await User.findById(payload.sub).select("+token");
+  // The token must match the one stored on the user so logout revokes it.
+  if (!user || user.token !== token) {
+    return res.status(401).json({ message: "Invalid or expired token" });
+  }
+
+  req.user = user;
+  next();
+};
+
+// ---------- Auth ----------
+
+export const register = async (req, res) => {
+  const name = asString(req.body?.name);
+  const username = asString(req.body?.username).toLowerCase();
+  const password = typeof req.body?.password === "string" ? req.body.password : "";
+
+  if (!name || !username || !password) {
+    return res.status(400).json({ message: "Name, username and password are required" });
+  }
+  if (name.length > 80) {
+    return res.status(400).json({ message: "Name must be at most 80 characters" });
+  }
+  if (!USERNAME_RE.test(username)) {
+    return res.status(400).json({
+      message: "Username must be 3-32 characters: letters, numbers, dot, dash or underscore",
+    });
+  }
+  if (password.length < 8 || password.length > 72) {
+    return res.status(400).json({ message: "Password must be 8-72 characters" });
+  }
+
+  const existing = await User.exists({ username });
+  if (existing) {
+    return res.status(409).json({ message: "Username is already taken" });
+  }
+
+  const hashed = await bcrypt.hash(password, SALT_ROUNDS);
+  try {
+    await User.create({ name, username, password: hashed });
+  } catch (err) {
+    if (err?.code === 11000) {
+      return res.status(409).json({ message: "Username is already taken" });
+    }
+    throw err;
+  }
+
+  return res.status(201).json({ message: "Account created" });
+};
+
+export const login = async (req, res) => {
+  const username = asString(req.body?.username).toLowerCase();
+  const password = typeof req.body?.password === "string" ? req.body.password : "";
+
+  if (!username || !password) {
+    return res.status(400).json({ message: "Username and password are required" });
+  }
+
+  const user = await User.findOne({ username }).select("+password +token");
+  const ok = user ? await bcrypt.compare(password, user.password) : false;
+  if (!ok) {
+    return res.status(401).json({ message: "Invalid username or password" });
+  }
+
+  // Reuse a still-valid session token so logging in on a second device
+  // doesn't sign the first one out.
+  if (!user.token || !isTokenValid(user.token)) {
+    user.token = issueToken(user._id);
+    await user.save();
+  }
+
+  return res.json({ token: user.token, user: user.toJSON() });
+};
+
+export const verify = async (req, res) => {
+  return res.json({ user: req.user.toJSON() });
+};
+
+export const logout = async (req, res) => {
+  await User.updateOne({ _id: req.user._id }, { $unset: { token: 1 } });
+  return res.json({ message: "Logged out" });
+};
+
+// ---------- Meeting history ----------
+
+export const getHistory = async (req, res) => {
+  const userId = req.user._id;
+  const meetings = await Meeting.find({ $or: [{ hostUser: userId }, { participants: userId }] })
+    .sort({ startTime: -1 })
+    .limit(50)
+    .populate("hostUser", "name username")
+    .lean();
+
+  const history = meetings.map((m) => ({
+    id: m._id,
+    meetingCode: m.meetingCode,
+    host: m.hostUser ? { name: m.hostUser.name, username: m.hostUser.username } : null,
+    isHost: m.hostUser ? String(m.hostUser._id) === String(userId) : false,
+    participantCount: m.participants.length,
+    startTime: m.startTime,
+    endTime: m.endTime,
+  }));
+
+  return res.json({ meetings: history });
+};
+
+export const addToHistory = async (req, res) => {
+  const meetingCode = asString(req.body?.meetingCode).toLowerCase();
+  if (!MEETING_CODE_RE.test(meetingCode)) {
+    return res.status(400).json({
+      message: "Meeting code must be 3-32 characters: lowercase letters, numbers or dashes",
+    });
+  }
+
+  const userId = req.user._id;
+
+  // Join the active (not yet ended) meeting with this code, or start a new one as host.
+  const active = await Meeting.findOne({ meetingCode, endTime: null }).sort({ startTime: -1 });
+  if (active) {
+    if (String(active.hostUser) !== String(userId)) {
+      await Meeting.updateOne({ _id: active._id }, { $addToSet: { participants: userId } });
+    }
+    return res.json({ meeting: { id: active._id, meetingCode, isHost: String(active.hostUser) === String(userId) } });
+  }
+
+  const meeting = await Meeting.create({ meetingCode, hostUser: userId });
+  return res.status(201).json({ meeting: { id: meeting._id, meetingCode, isHost: true } });
+};
