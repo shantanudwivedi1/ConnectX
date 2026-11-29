@@ -1,4 +1,12 @@
-import { Mic, MicOff, Video, VideoOff, MonitorUp, MonitorX, MessageSquare, PhoneOff, Users } from "lucide-react";
+import { Mic, MicOff, Video, VideoOff, MonitorUp, MonitorX, MessageSquare, PhoneOff, Users, Circle, Square } from "lucide-react";
+
+const formatElapsed = (ms) => {
+  const total = Math.floor(ms / 1000);
+  const h = Math.floor(total / 3600);
+  const m = String(Math.floor((total % 3600) / 60)).padStart(2, "0");
+  const s = String(total % 60).padStart(2, "0");
+  return h ? `${h}:${m}:${s}` : `${m}:${s}`;
+};
 import styles from "../styles/videoComponent.module.css";
 
 export default function ControlBar({
@@ -16,11 +24,22 @@ export default function ControlBar({
   onLeave,
   isHost = false,
   waitingCount = 0,
-  lobbyOpen = false,
-  onToggleLobby,
+  participantsOpen = false,
+  onToggleParticipants,
+  canRecord = false,
+  isRecording = false,
+  recordingElapsed = 0,
+  onToggleRecording,
 }) {
   return (
     <nav className={styles.controls} aria-label="Call controls">
+      {isRecording && (
+        <span className={styles.recBadge} role="status" aria-live="polite">
+          <span className={styles.recDot} aria-hidden="true" />
+          REC <time>{formatElapsed(recordingElapsed)}</time>
+        </span>
+      )}
+
       <button
         type="button"
         className={`${styles.ctrlBtn} ${!audioOn ? styles.off : ""}`}
@@ -69,19 +88,32 @@ export default function ControlBar({
         {unread > 0 && !chatOpen && <span className={styles.unread}>{unread > 9 ? "9+" : unread}</span>}
       </button>
 
-      {isHost && (
+      {canRecord && (
         <button
           type="button"
-          className={`${styles.ctrlBtn} ${lobbyOpen && waitingCount > 0 ? styles.active : ""}`}
-          onClick={onToggleLobby}
-          aria-pressed={lobbyOpen}
-          title="Waiting room"
-          aria-label={waitingCount > 0 ? `Waiting room, ${waitingCount} waiting` : "Waiting room, nobody waiting"}
+          className={`${styles.ctrlBtn} ${isRecording ? styles.recording : ""}`}
+          onClick={onToggleRecording}
+          aria-pressed={isRecording}
+          title={isRecording ? "Stop recording and download" : "Record meeting"}
+          aria-label={isRecording ? "Stop recording" : "Start recording"}
         >
-          <Users size={20} />
-          {waitingCount > 0 && <span className={styles.unread}>{waitingCount > 9 ? "9+" : waitingCount}</span>}
+          {isRecording ? <Square size={18} fill="currentColor" /> : <Circle size={20} />}
         </button>
       )}
+
+      <button
+        type="button"
+        className={`${styles.ctrlBtn} ${participantsOpen ? styles.active : ""}`}
+        onClick={onToggleParticipants}
+        aria-pressed={participantsOpen}
+        title="Participants"
+        aria-label={isHost && waitingCount > 0 ? `Participants, ${waitingCount} waiting` : "Participants"}
+      >
+        <Users size={20} />
+        {isHost && waitingCount > 0 && (
+          <span className={styles.unread}>{waitingCount > 9 ? "9+" : waitingCount}</span>
+        )}
+      </button>
 
       <button
         type="button"

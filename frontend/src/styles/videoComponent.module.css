@@ -52,14 +52,23 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  container: meet / inline-size;
 }
 
 .meetHeader {
   display: flex;
   align-items: center;
-  gap: 1rem;
+  gap: 0.75rem;
   padding: 0.6rem 1rem;
   border-bottom: 1px solid var(--border);
+  min-width: 0;
+}
+
+.headerCode {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .count {
@@ -517,5 +526,298 @@
 @media (max-width: 768px) {
   .lobbyItem {
     flex-wrap: wrap;
+  }
+}
+
+/* ---------- Active speaker ---------- */
+.speaking {
+  border-color: #22c55e;
+  box-shadow: 0 0 0 2px #22c55e, 0 0 18px rgba(34, 197, 94, 0.35);
+}
+
+/* ---------- Recording ---------- */
+.recBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.3rem 0.65rem;
+  border-radius: 999px;
+  background: rgba(239, 68, 68, 0.15);
+  color: #fca5a5;
+  font-size: 0.8rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  font-variant-numeric: tabular-nums;
+}
+
+.recDot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #ef4444;
+  flex-shrink: 0;
+  animation: recPulse 1.4s ease-in-out infinite;
+}
+
+@keyframes recPulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .recDot {
+    animation: none;
+  }
+}
+
+.recording {
+  background: #dc2626;
+  border-color: #dc2626;
+  color: #fff;
+}
+
+.recording:hover:not(:disabled) {
+  background: #b91c1c;
+}
+
+.recNotice {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+  color: #fca5a5;
+  font-size: 0.85rem;
+}
+
+.recNoticeText {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---------- Participant drawer (shares the chat panel shell) ---------- */
+.drawerBody {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0.5rem 0.75rem 0.75rem;
+}
+
+.drawerSection {
+  margin: 0.75rem 0.25rem 0.35rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+}
+
+.people {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.personRow {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.5rem 0.5rem;
+  border-radius: 8px;
+  border: 1px solid transparent;
+}
+
+.personRow:hover {
+  background: var(--surface-2);
+}
+
+.personSpeaking {
+  border-color: rgba(34, 197, 94, 0.5);
+}
+
+.personMain {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.personName {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.personTags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+
+.personTags:empty {
+  display: none;
+}
+
+.tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.05rem 0.4rem;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 0.7rem;
+}
+
+.tagRec {
+  background: rgba(239, 68, 68, 0.15);
+  color: #fca5a5;
+}
+
+.tagSpeaking {
+  background: rgba(34, 197, 94, 0.15);
+  color: #86efac;
+}
+
+.personMedia {
+  display: inline-flex;
+  gap: 0.4rem;
+  color: var(--text);
+  flex-shrink: 0;
+}
+
+.mediaOff {
+  color: #f87171;
+}
+
+.personActions {
+  display: inline-flex;
+  gap: 0.3rem;
+  flex-shrink: 0;
+}
+
+/* ---------- Narrow layouts (container queries on the meeting shell) ---------- */
+@container meet (max-width: 560px) {
+  .meetHeader {
+    gap: 0.5rem;
+    padding: 0.5rem 0.75rem;
+  }
+
+  .countLabel,
+  .copyLabel {
+    display: none;
+  }
+
+  .controls {
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    padding: 0.5rem 0.5rem calc(0.5rem + env(safe-area-inset-bottom));
+  }
+
+  .ctrlBtn {
+    width: 42px;
+    height: 42px;
+  }
+
+  .leave {
+    width: 52px;
+  }
+
+  /* Recording badge gets its own row above the buttons. */
+  .recBadge {
+    order: -1;
+    flex-basis: 100%;
+    justify-content: center;
+    background: transparent;
+    padding: 0;
+  }
+
+  .lobbyBanner {
+    margin: 0.5rem 0.5rem 0;
+    padding: 0.6rem 0.75rem;
+  }
+
+  .lobbyItem {
+    flex-wrap: wrap;
+  }
+
+  .lobbyName {
+    flex-basis: 100%;
+  }
+
+  .label {
+    font-size: 0.75rem;
+  }
+
+  .tileActions {
+    opacity: 1;
+  }
+}
+
+@container meet (max-width: 400px) {
+  .ctrlBtn {
+    width: 40px;
+    height: 40px;
+  }
+
+  .leave {
+    width: 48px;
+  }
+
+  .controls {
+    gap: 0.3rem;
+  }
+
+  .recNoticeText {
+    display: none;
+  }
+}
+
+/* Phones: one column, side panels become full-screen sheets, waiting room stacks. */
+@media (max-width: 480px) {
+  .lobby {
+    padding: 0.75rem;
+    gap: 1rem;
+  }
+
+  .lobbyCard {
+    padding: 1rem;
+  }
+
+  .lobbyActions {
+    flex-direction: column;
+  }
+
+  .lobbyActions .btn {
+    width: 100%;
+  }
+
+  .grid {
+    padding: 0.4rem;
+    gap: 0.4rem;
+  }
+
+  .avatar {
+    width: clamp(44px, 24%, 80px);
+  }
+
+  .chatForm {
+    padding: 0.5rem calc(0.5rem + env(safe-area-inset-right)) calc(0.5rem + env(safe-area-inset-bottom))
+      calc(0.5rem + env(safe-area-inset-left));
+  }
+
+  .messages {
+    padding: 0.75rem;
+  }
+
+  .message {
+    max-width: 92%;
   }
 }

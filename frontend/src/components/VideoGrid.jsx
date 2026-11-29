@@ -23,8 +23,11 @@ export function VideoTile({
   screen,
   connectionState,
   isHostTile = false,
+  speaking = false,
+  reconnecting = false,
   onMute,
   onRemove,
+  tileId,
 }) {
   const videoRef = useRef(null);
 
@@ -37,10 +40,18 @@ export function VideoTile({
 
   const showVideo = Boolean(stream) && videoOn;
   const connecting = !isLocal && CONNECTING_STATES.has(connectionState);
-  const failed = !isLocal && (connectionState === "failed" || connectionState === "disconnected");
+  const restoring = !isLocal && (reconnecting || connectionState === "disconnected");
+  const failed = !isLocal && !restoring && connectionState === "failed";
 
   return (
-    <div className={`${styles.tile} ${screen ? styles.tileScreen : ""}`}>
+    <div
+      className={`${styles.tile} ${screen ? styles.tileScreen : ""} ${speaking ? styles.speaking : ""}`}
+      data-tile-id={tileId}
+      data-name={name}
+      data-video-on={String(showVideo)}
+      data-screen={String(Boolean(screen))}
+      data-speaking={String(speaking)}
+    >
       {/* Always mounted: remote audio plays through this element even when video is off. */}
       <video
         ref={videoRef}
@@ -54,10 +65,10 @@ export function VideoTile({
           {initials(name)}
         </div>
       )}
-      {(connecting || failed) && (
-        <div className={styles.tileStatus}>
-          {connecting && <Loader2 size={16} className="spin" aria-hidden="true" />}
-          {connecting ? "Connecting…" : "Connection problem"}
+      {(connecting || restoring || failed) && (
+        <div className={styles.tileStatus} role="status">
+          {!failed && <Loader2 size={16} className="spin" aria-hidden="true" />}
+          {connecting ? "Connecting…" : restoring ? "Reconnecting…" : "Connection lost"}
         </div>
       )}
       {(onMute || onRemove) && (
@@ -100,16 +111,19 @@ export function VideoTile({
 const columnsFor = (count) => (count <= 1 ? 1 : count <= 4 ? 2 : count <= 9 ? 3 : 4);
 const columnsForSmall = (count) => (count <= 2 ? 1 : 2);
 
-export default function VideoGrid({ tiles }) {
+// Highlights the active speaker (computed with the Web Audio API in
+// hooks/useActiveSpeaker.js) with a green border on their tile.
+export default function VideoGrid({ tiles, activeSpeakerId, containerRef }) {
   const count = tiles.length;
   return (
     <div
+      ref={containerRef}
       className={styles.grid}
       style={{ "--cols": columnsFor(count), "--cols-sm": columnsForSmall(count) }}
       data-count={count}
     >
       {tiles.map(({ id, ...tile }) => (
-        <VideoTile key={id} {...tile} />
+        <VideoTile key={id} tileId={id} speaking={count > 1 && activeSpeakerId === id} {...tile} />
       ))}
     </div>
   );

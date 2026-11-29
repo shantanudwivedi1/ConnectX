@@ -5,7 +5,7 @@ import { Server } from "socket.io";
 import mongoose from "mongoose";
 import cors from "cors";
 import userRoutes from "./routes/users.routes.js";
-import initSocketManager from "./controllers/socketManager.js";
+import initSocketManager, { RECOVERY_MS } from "./controllers/socketManager.js";
 
 const PORT = process.env.PORT || 8000;
 const MONGO_URL = process.env.MONGO_URL;
@@ -20,6 +20,11 @@ const io = new Server(server, {
     origin: CLIENT_ORIGIN,
     methods: ["GET", "POST"],
     credentials: true,
+  },
+  // Restore id, rooms and missed events for sockets that drop briefly.
+  connectionStateRecovery: {
+    maxDisconnectionDuration: RECOVERY_MS,
+    skipMiddlewares: true,
   },
 });
 
