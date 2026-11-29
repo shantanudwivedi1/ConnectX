@@ -77,18 +77,18 @@ export function AuthProvider({ children }) {
     };
   }, [clearSession]);
 
-  const register = useCallback(async ({ name, username, password }) => {
+  const register = useCallback(async ({ name, email, password, confirmPassword }) => {
     try {
-      const { data } = await client.post("/register", { name, username, password });
+      const { data } = await client.post("/register", { name, email, password, confirmPassword });
       return data;
     } catch (err) {
       throw toError(err);
     }
   }, []);
 
-  const login = useCallback(async ({ username, password }) => {
+  const login = useCallback(async ({ email, password }) => {
     try {
-      const { data } = await client.post("/login", { username, password });
+      const { data } = await client.post("/login", { email, password });
       writeToken(data.token);
       setUser(data.user);
       return data.user;

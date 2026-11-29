@@ -244,3 +244,5 @@ a { color: inherit; text-decoration: none; }
 @media (max-width: 420px) {
   .input-row { flex-direction: column; }
 }
+
+.hint-error { color: var(--danger); }

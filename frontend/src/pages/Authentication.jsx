@@ -3,7 +3,8 @@ import { Link, Navigate, useLocation, useNavigate, useSearchParams } from "react
 import { Video, Loader2 } from "lucide-react";
 import { useAuth } from "../contexts/AuthContext.jsx";
 
-const EMPTY = { name: "", username: "", password: "" };
+const EMPTY = { name: "", email: "", password: "", confirmPassword: "" };
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export default function Authentication() {
   const navigate = useNavigate();
@@ -20,6 +21,7 @@ export default function Authentication() {
 
   useEffect(() => {
     setError("");
+    setForm((f) => ({ ...f, confirmPassword: "" }));
   }, [mode]);
 
   if (!loading && isAuthenticated) {
@@ -34,18 +36,25 @@ export default function Authentication() {
     e.preventDefault();
     setError("");
 
+    const email = form.email.trim();
     if (mode === "register" && !form.name.trim()) return setError("Please enter your name.");
-    if (!form.username.trim() || !form.password) return setError("Username and password are required.");
-    if (mode === "register" && form.password.length < 8) {
-      return setError("Password must be at least 8 characters.");
+    if (!email || !form.password) return setError("Email and password are required.");
+    if (!EMAIL_RE.test(email)) return setError("Enter a valid email address.");
+    if (mode === "register") {
+      if (form.password.length < 8) return setError("Password must be at least 8 characters.");
+      if (form.password !== form.confirmPassword) {
+        // The inline hint under the field already explains the problem.
+        if (form.confirmPassword) return document.getElementById("confirm-password")?.focus();
+        return setError("Please confirm your password.");
+      }
     }
 
     setSubmitting(true);
     try {
       if (mode === "register") {
-        await register(form);
+        await register({ ...form, email });
       }
-      await login({ username: form.username, password: form.password });
+      await login({ email, password: form.password });
       navigate(redirectTo, { replace: true });
     } catch (err) {
       setError(err.message);
@@ -91,16 +100,19 @@ export default function Authentication() {
             </div>
           )}
           <div className="field">
-            <label htmlFor="username" className="label">
-              Username
+            <label htmlFor="email" className="label">
+              Email
             </label>
             <input
-              id="username"
+              id="email"
+              type="email"
+              inputMode="email"
               className="input"
-              value={form.username}
-              onChange={update("username")}
-              autoComplete="username"
+              value={form.email}
+              onChange={update("email")}
+              autoComplete="email"
               autoCapitalize="none"
+              spellCheck={false}
             />
           </div>
           <div className="field">
@@ -117,6 +129,25 @@ export default function Authentication() {
             />
             {mode === "register" && <p className="hint">At least 8 characters.</p>}
           </div>
+          {mode === "register" && (
+            <div className="field">
+              <label htmlFor="confirm-password" className="label">
+                Confirm password
+              </label>
+              <input
+                id="confirm-password"
+                type="password"
+                className="input"
+                value={form.confirmPassword}
+                onChange={update("confirmPassword")}
+                autoComplete="new-password"
+                aria-invalid={Boolean(form.confirmPassword) && form.confirmPassword !== form.password}
+              />
+              {form.confirmPassword && form.confirmPassword !== form.password && (
+                <p className="hint hint-error">Passwords do not match.</p>
+              )}
+            </div>
+          )}
 
           {error && (
             <p className="form-error" role="alert">

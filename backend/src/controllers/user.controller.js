@@ -5,7 +5,9 @@ import Meeting from "../models/meeting.model.js";
 
 const SALT_ROUNDS = 10;
 const TOKEN_TTL = "7d";
-const USERNAME_RE = /^[a-z0-9_.-]{3,32}$/;
+// Pragmatic check: something@domain.tld, no spaces.
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const MAX_EMAIL_LENGTH = 254;
 const MEETING_CODE_RE = /^[a-z0-9-]{3,32}$/;
 
 const getSecret = () => {
@@ -67,35 +69,38 @@ export const requireAuth = async (req, res, next) => {
 
 export const register = async (req, res) => {
   const name = asString(req.body?.name);
-  const username = asString(req.body?.username).toLowerCase();
+  const email = asString(req.body?.email).toLowerCase();
   const password = typeof req.body?.password === "string" ? req.body.password : "";
+  const confirmPassword = req.body?.confirmPassword;
 
-  if (!name || !username || !password) {
-    return res.status(400).json({ message: "Name, username and password are required" });
+  if (!name || !email || !password) {
+    return res.status(400).json({ message: "Name, email and password are required" });
   }
   if (name.length > 80) {
     return res.status(400).json({ message: "Name must be at most 80 characters" });
   }
-  if (!USERNAME_RE.test(username)) {
-    return res.status(400).json({
-      message: "Username must be 3-32 characters: letters, numbers, dot, dash or underscore",
-    });
+  if (email.length > MAX_EMAIL_LENGTH || !EMAIL_RE.test(email)) {
+    return res.status(400).json({ message: "Enter a valid email address" });
   }
   if (password.length < 8 || password.length > 72) {
     return res.status(400).json({ message: "Password must be 8-72 characters" });
   }
+  // Optional server-side check; the signup form always sends it.
+  if (confirmPassword !== undefined && confirmPassword !== password) {
+    return res.status(400).json({ message: "Passwords do not match" });
+  }
 
-  const existing = await User.exists({ username });
+  const existing = await User.exists({ email });
   if (existing) {
-    return res.status(409).json({ message: "Username is already taken" });
+    return res.status(409).json({ message: "An account with this email already exists" });
   }
 
   const hashed = await bcrypt.hash(password, SALT_ROUNDS);
   try {
-    await User.create({ name, username, password: hashed });
+    await User.create({ name, email, password: hashed });
   } catch (err) {
     if (err?.code === 11000) {
-      return res.status(409).json({ message: "Username is already taken" });
+      return res.status(409).json({ message: "An account with this email already exists" });
     }
     throw err;
   }
@@ -104,17 +109,17 @@ export const register = async (req, res) => {
 };
 
 export const login = async (req, res) => {
-  const username = asString(req.body?.username).toLowerCase();
+  const email = asString(req.body?.email).toLowerCase();
   const password = typeof req.body?.password === "string" ? req.body.password : "";
 
-  if (!username || !password) {
-    return res.status(400).json({ message: "Username and password are required" });
+  if (!email || !password) {
+    return res.status(400).json({ message: "Email and password are required" });
   }
 
-  const user = await User.findOne({ username }).select("+password +token");
+  const user = await User.findOne({ email }).select("+password +token");
   const ok = user ? await bcrypt.compare(password, user.password) : false;
   if (!ok) {
-    return res.status(401).json({ message: "Invalid username or password" });
+    return res.status(401).json({ message: "Invalid email or password" });
   }
 
   // Reuse a still-valid session token so logging in on a second device
@@ -143,13 +148,13 @@ export const getHistory = async (req, res) => {
   const meetings = await Meeting.find({ $or: [{ hostUser: userId }, { participants: userId }] })
     .sort({ startTime: -1 })
     .limit(50)
-    .populate("hostUser", "name username")
+    .populate("hostUser", "name")
     .lean();
 
   const history = meetings.map((m) => ({
     id: m._id,
     meetingCode: m.meetingCode,
-    host: m.hostUser ? { name: m.hostUser.name, username: m.hostUser.username } : null,
+    host: m.hostUser ? { name: m.hostUser.name } : null,
     isHost: m.hostUser ? String(m.hostUser._id) === String(userId) : false,
     participantCount: m.participants.length,
     startTime: m.startTime,

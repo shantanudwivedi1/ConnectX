@@ -70,7 +70,7 @@ function Home() {
         </Link>
         <div className="topbar-actions">
           <span className="muted user-chip">
-            {user.name} <span className="dim">@{user.username}</span>
+            {user.name} <span className="dim">{user.email}</span>
           </span>
           <button type="button" className="btn btn-ghost" onClick={handleLogout}>
             <LogOut size={18} aria-hidden="true" /> Log out

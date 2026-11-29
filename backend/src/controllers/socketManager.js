@@ -91,7 +91,7 @@ export default function initSocketManager(io) {
   io.use(async (socket, next) => {
     try {
       const user = await getUserFromToken(socket.handshake.auth?.token);
-      socket.data.user = user ? { id: String(user._id), name: user.name, username: user.username } : null;
+      socket.data.user = user ? { id: String(user._id), name: user.name } : null;
     } catch {
       socket.data.user = null;
     }
@@ -128,7 +128,6 @@ export default function initSocketManager(io) {
       const participant = {
         socketId: socket.id,
         name,
-        username: socket.data.user?.username || null,
         media: cleanMedia(payload?.media),
       };
 
