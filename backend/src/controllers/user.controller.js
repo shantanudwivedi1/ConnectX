@@ -194,3 +194,10 @@ export const endActiveMeeting = async (meetingCode) => {
   const result = await Meeting.updateMany({ meetingCode, endTime: null }, { $set: { endTime: new Date() } });
   return result.modifiedCount;
 };
+
+// True if this user created the currently active meeting with this code.
+// Used by socketManager.js so the meeting owner always enters as host.
+export const isMeetingHost = async (meetingCode, userId) => {
+  if (!userId || !MEETING_CODE_RE.test(meetingCode)) return false;
+  return Boolean(await Meeting.exists({ meetingCode, endTime: null, hostUser: userId }));
+};

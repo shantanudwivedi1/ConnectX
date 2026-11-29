@@ -414,3 +414,108 @@
     width: 56px;
   }
 }
+
+/* ---------- Host: waiting room banner ---------- */
+.lobbyBanner {
+  margin: 0.75rem 0.75rem 0;
+  padding: 0.75rem 1rem;
+  border: 1px solid #3b5bdb;
+  border-radius: var(--radius);
+  background: #172036;
+}
+
+.lobbyBannerHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.lobbyBannerActions {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.lobbyList {
+  list-style: none;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  max-height: 30vh;
+  overflow-y: auto;
+}
+
+.lobbyItem {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.lobbyName {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---------- Host: per-tile moderation ---------- */
+.tileActions {
+  position: absolute;
+  top: 0.5rem;
+  left: 0.5rem;
+  display: flex;
+  gap: 0.35rem;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+
+.tile:hover .tileActions,
+.tile:focus-within .tileActions {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .tileActions {
+    opacity: 1;
+  }
+}
+
+.tileBtn {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  background: rgba(0, 0, 0, 0.65);
+  color: #fff;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.tileBtn:hover:not(:disabled) {
+  background: rgba(0, 0, 0, 0.85);
+}
+
+.tileBtn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.tileBtn:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.tileBtnDanger:hover:not(:disabled) {
+  background: #b91c1c;
+}
+
+@media (max-width: 768px) {
+  .lobbyItem {
+    flex-wrap: wrap;
+  }
+}

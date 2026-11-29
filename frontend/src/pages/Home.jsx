@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Video, Plus, LogIn, LogOut, History, RefreshCw, Crown } from "lucide-react";
 import { useAuth } from "../contexts/AuthContext.jsx";
 import withAuth from "../utils/withAuth.jsx";
@@ -11,6 +11,8 @@ const formatDate = (value) =>
 function Home() {
   const navigate = useNavigate();
   const { user, logout, getHistory, addToHistory } = useAuth();
+  // e.g. "The host removed you from the meeting." passed from VideoMeet
+  const flash = useLocation().state?.notice;
 
   const [code, setCode] = useState("");
   const [joinError, setJoinError] = useState("");
@@ -78,6 +80,11 @@ function Home() {
         </div>
       </header>
 
+      {flash && (
+        <p className="flash" role="status">
+          {flash}
+        </p>
+      )}
       <main className="home-grid">
         <section className="card">
           <h2>Start or join a meeting</h2>

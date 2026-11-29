@@ -1,4 +1,4 @@
-import { Mic, MicOff, Video, VideoOff, MonitorUp, MonitorX, MessageSquare, PhoneOff } from "lucide-react";
+import { Mic, MicOff, Video, VideoOff, MonitorUp, MonitorX, MessageSquare, PhoneOff, Users } from "lucide-react";
 import styles from "../styles/videoComponent.module.css";
 
 export default function ControlBar({
@@ -14,6 +14,10 @@ export default function ControlBar({
   onToggleScreen,
   onToggleChat,
   onLeave,
+  isHost = false,
+  waitingCount = 0,
+  lobbyOpen = false,
+  onToggleLobby,
 }) {
   return (
     <nav className={styles.controls} aria-label="Call controls">
@@ -64,6 +68,20 @@ export default function ControlBar({
         <MessageSquare size={20} />
         {unread > 0 && !chatOpen && <span className={styles.unread}>{unread > 9 ? "9+" : unread}</span>}
       </button>
+
+      {isHost && (
+        <button
+          type="button"
+          className={`${styles.ctrlBtn} ${lobbyOpen && waitingCount > 0 ? styles.active : ""}`}
+          onClick={onToggleLobby}
+          aria-pressed={lobbyOpen}
+          title="Waiting room"
+          aria-label={waitingCount > 0 ? `Waiting room, ${waitingCount} waiting` : "Waiting room, nobody waiting"}
+        >
+          <Users size={20} />
+          {waitingCount > 0 && <span className={styles.unread}>{waitingCount > 9 ? "9+" : waitingCount}</span>}
+        </button>
+      )}
 
       <button
         type="button"

@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { MicOff, MonitorUp, Loader2 } from "lucide-react";
+import { MicOff, MonitorUp, Loader2, Crown, UserMinus } from "lucide-react";
 import styles from "../styles/videoComponent.module.css";
 
 const initials = (name = "") =>
@@ -13,7 +13,19 @@ const initials = (name = "") =>
 
 const CONNECTING_STATES = new Set(["new", "connecting"]);
 
-export function VideoTile({ name, stream, isLocal = false, mirrored = false, audioOn, videoOn, screen, connectionState }) {
+export function VideoTile({
+  name,
+  stream,
+  isLocal = false,
+  mirrored = false,
+  audioOn,
+  videoOn,
+  screen,
+  connectionState,
+  isHostTile = false,
+  onMute,
+  onRemove,
+}) {
   const videoRef = useRef(null);
 
   useEffect(() => {
@@ -48,7 +60,35 @@ export function VideoTile({ name, stream, isLocal = false, mirrored = false, aud
           {connecting ? "Connecting…" : "Connection problem"}
         </div>
       )}
+      {(onMute || onRemove) && (
+        <div className={styles.tileActions}>
+          {onMute && (
+            <button
+              type="button"
+              className={styles.tileBtn}
+              onClick={onMute}
+              disabled={!audioOn}
+              title={audioOn ? `Mute ${name}` : `${name} is muted`}
+              aria-label={`Mute ${name}`}
+            >
+              <MicOff size={16} />
+            </button>
+          )}
+          {onRemove && (
+            <button
+              type="button"
+              className={`${styles.tileBtn} ${styles.tileBtnDanger}`}
+              onClick={onRemove}
+              title={`Remove ${name}`}
+              aria-label={`Remove ${name} from the meeting`}
+            >
+              <UserMinus size={16} />
+            </button>
+          )}
+        </div>
+      )}
       <div className={styles.label}>
+        {isHostTile && <Crown size={14} aria-label="Host" />}
         {!audioOn && <MicOff size={14} aria-label="Muted" />}
         {screen && <MonitorUp size={14} aria-label="Sharing screen" />}
         <span>{name}</span>

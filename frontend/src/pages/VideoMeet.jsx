@@ -3,8 +3,11 @@
  * UI pieces (VideoGrid, ControlBar, ChatPanel) are presentational.
  *
  * Socket events must stay in sync with backend/src/controllers/socketManager.js:
- *   emits:    join-call, signal, chat-message, media-state, leave-call
- *   listens:  room-joined, user-joined, user-left, signal, chat-message, media-state, call-error
+ *   emits:    join-request, admit-user, reject-user, force-mute, kick-participant,
+ *             signal, chat-message, media-state, leave-call
+ *   listens:  join-pending, user-waiting, waiting-list, user-admitted, join-rejected,
+ *             room-joined, host-changed, user-joined, user-left, force-muted, kicked,
+ *             signal, chat-message, media-state, call-error
  *
  * Connection model: on room-joined, this client offers to every existing peer;
  * peers that were already in the room only answer incoming offers.
@@ -19,6 +22,7 @@ import { normalizeMeetingCode } from "../utils/meetingCode.js";
 import VideoGrid, { VideoTile } from "../components/VideoGrid.jsx";
 import ControlBar from "../components/ControlBar.jsx";
 import ChatPanel from "../components/ChatPanel.jsx";
+import WaitingRoom, { LobbyBanner } from "../components/WaitingRoom.jsx";
 import styles from "../styles/videoComponent.module.css";
 
 const VIDEO_CONSTRAINTS = { width: { ideal: 1280 }, height: { ideal: 720 } };
@@ -55,7 +59,7 @@ export default function VideoMeet() {
   const navigate = useNavigate();
   const { user, isAuthenticated, getToken, addToHistory } = useAuth();
 
-  const [phase, setPhase] = useState("lobby"); // lobby | joining | in-call
+  const [phase, setPhase] = useState("lobby"); // lobby | joining | waiting | rejected | in-call
   const [mediaReady, setMediaReady] = useState(false);
   const [name, setName] = useState("");
   const [selfId, setSelfId] = useState(null);
@@ -68,6 +72,10 @@ export default function VideoMeet() {
   const [unread, setUnread] = useState(0);
   const [notice, setNotice] = useState(null);
   const [copied, setCopied] = useState(false);
+  const [hostSocketId, setHostSocketId] = useState(null);
+  const [waitingUsers, setWaitingUsers] = useState([]); // host only
+  const [lobbyOpen, setLobbyOpen] = useState(true);
+  const [rejectedMessage, setRejectedMessage] = useState("");
 
   // --- WebRTC / socket state (refs so socket handlers never see stale values) ---
   const socketRef = useRef(null);
@@ -393,10 +401,24 @@ export default function VideoMeet() {
 
     socket.on("connect", () => {
       setNotice(null);
-      socket.emit("join-call", { meetingCode, name: nameRef.current, media: mediaStateRef.current });
+      socket.emit("join-request", { meetingCode, name: nameRef.current, media: mediaStateRef.current });
     });
 
-    socket.on("room-joined", ({ socketId, peers: existing, messages: history }) => {
+    socket.on("join-pending", () => setPhase("waiting"));
+
+    socket.on("user-admitted", () => setNotice(null));
+
+    socket.on("join-rejected", ({ message }) => {
+      setRejectedMessage(message || "The host declined your request to join.");
+      setPhase("rejected");
+      if (socketRef.current) {
+        socketRef.current.removeAllListeners();
+        socketRef.current.disconnect();
+        socketRef.current = null;
+      }
+    });
+
+    socket.on("room-joined", ({ socketId, peers: existing, messages: history, hostSocketId: host }) => {
       // Fresh start (also covers a socket reconnect, which gets a new id).
       Object.keys(peerConnectionsRef.current).forEach(closePeerConnection);
       signalQueuesRef.current = {};
@@ -404,6 +426,8 @@ export default function VideoMeet() {
         existing.map((p) => ({ socketId: p.socketId, name: p.name, media: p.media, stream: null, connectionState: "new" }))
       );
       setSelfId(socketId);
+      setHostSocketId(host || null);
+      setWaitingUsers([]);
       setMessages(history || []);
       setPhase("in-call");
       existing.forEach((p) => {
@@ -418,6 +442,31 @@ export default function VideoMeet() {
     });
 
     socket.on("user-left", ({ socketId }) => removePeer(socketId));
+
+    socket.on("host-changed", ({ hostSocketId: host }) => {
+      setHostSocketId(host);
+      if (host === socket.id) setNotice("You are now the host of this meeting.");
+      else setWaitingUsers([]);
+    });
+
+    socket.on("waiting-list", ({ users }) => setWaitingUsers(Array.isArray(users) ? users : []));
+
+    socket.on("user-waiting", () => setLobbyOpen(true));
+
+    socket.on("force-muted", ({ by }) => {
+      const track = audioTrackRef.current;
+      if (track) track.enabled = false;
+      publishMedia({ audio: false });
+      setNotice(`${by || "The host"} muted your microphone.`);
+    });
+
+    socket.on("kicked", ({ message }) => {
+      teardown();
+      navigate(isAuthenticated ? "/home" : "/", {
+        replace: true,
+        state: { notice: message || "The host removed you from the meeting." },
+      });
+    });
 
     socket.on("signal", ({ from, data }) => {
       if (from && data) enqueueSignal(from, data);
@@ -447,6 +496,19 @@ export default function VideoMeet() {
     navigate(isAuthenticated ? "/home" : "/", { replace: true });
   };
 
+  // ---------- Host moderation ----------
+
+  const admitUser = (socketId) => socketRef.current?.emit("admit-user", { socketId });
+  const rejectUser = (socketId) => socketRef.current?.emit("reject-user", { socketId });
+  const admitAll = () => waitingUsers.forEach((u) => admitUser(u.socketId));
+  const muteParticipant = (socketId) => socketRef.current?.emit("force-mute", { socketId });
+  const removeParticipant = (socketId) => {
+    const peer = peers.find((p) => p.socketId === socketId);
+    if (window.confirm(`Remove ${peer?.name || "this participant"} from the meeting?`)) {
+      socketRef.current?.emit("kick-participant", { socketId });
+    }
+  };
+
   const copyLink = async () => {
     try {
       await navigator.clipboard.writeText(window.location.href);
@@ -466,6 +528,32 @@ export default function VideoMeet() {
           <h2>Invalid meeting code</h2>
           <p className="muted">Meeting codes use lowercase letters, numbers and dashes.</p>
           <Link to="/" className="btn btn-secondary">
+            Back
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  if (phase === "waiting") {
+    return (
+      <WaitingRoom
+        meetingCode={meetingCode}
+        name={name || user?.name}
+        stream={localPreview}
+        media={media}
+        onCancel={leaveCall}
+      />
+    );
+  }
+
+  if (phase === "rejected") {
+    return (
+      <div className="page-center">
+        <div className="card">
+          <h2>Unable to join</h2>
+          <p className="muted">{rejectedMessage}</p>
+          <Link to={isAuthenticated ? "/home" : "/"} className="btn btn-secondary" onClick={teardown}>
             Back
           </Link>
         </div>
@@ -556,6 +644,8 @@ export default function VideoMeet() {
     );
   }
 
+  const isHost = Boolean(selfId) && hostSocketId === selfId;
+
   const tiles = [
     {
       id: selfId || "local",
@@ -566,6 +656,7 @@ export default function VideoMeet() {
       audioOn: media.audio,
       videoOn: media.video || media.screen,
       screen: media.screen,
+      isHostTile: hostSocketId === selfId,
     },
     ...peers.map((p) => ({
       id: p.socketId,
@@ -576,6 +667,9 @@ export default function VideoMeet() {
       videoOn: p.media?.video || p.media?.screen,
       screen: p.media?.screen,
       connectionState: p.connectionState,
+      isHostTile: hostSocketId === p.socketId,
+      onMute: isHost ? () => muteParticipant(p.socketId) : undefined,
+      onRemove: isHost ? () => removeParticipant(p.socketId) : undefined,
     })),
   ];
 
@@ -583,6 +677,7 @@ export default function VideoMeet() {
     <div className={styles.meet}>
       <header className={styles.meetHeader}>
         <span className={styles.code}>{meetingCode}</span>
+        {isHost && <span className="badge">You're the host</span>}
         <span className={styles.count}>
           {peers.length + 1} {peers.length === 0 ? "participant" : "participants"}
         </span>
@@ -599,6 +694,16 @@ export default function VideoMeet() {
             ×
           </button>
         </div>
+      )}
+
+      {isHost && lobbyOpen && (
+        <LobbyBanner
+          users={waitingUsers}
+          onAdmit={admitUser}
+          onReject={rejectUser}
+          onAdmitAll={admitAll}
+          onClose={() => setLobbyOpen(false)}
+        />
       )}
 
       <div className={styles.meetBody}>
@@ -621,6 +726,10 @@ export default function VideoMeet() {
         onToggleScreen={toggleScreenShare}
         onToggleChat={() => setChatOpen((open) => !open)}
         onLeave={leaveCall}
+        isHost={isHost}
+        waitingCount={waitingUsers.length}
+        lobbyOpen={lobbyOpen}
+        onToggleLobby={() => setLobbyOpen((open) => !open)}
       />
     </div>
   );

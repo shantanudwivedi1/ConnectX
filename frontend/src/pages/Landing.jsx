@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Video, MonitorUp, MessageSquare, LogIn } from "lucide-react";
 import { useAuth } from "../contexts/AuthContext.jsx";
 import { normalizeMeetingCode } from "../utils/meetingCode.js";
@@ -7,6 +7,8 @@ import { normalizeMeetingCode } from "../utils/meetingCode.js";
 export default function Landing() {
   const navigate = useNavigate();
   const { isAuthenticated } = useAuth();
+  // e.g. "The host removed you from the meeting." passed from VideoMeet
+  const flash = useLocation().state?.notice;
   const [code, setCode] = useState("");
   const [error, setError] = useState("");
 
@@ -44,6 +46,11 @@ export default function Landing() {
         </nav>
       </header>
 
+      {flash && (
+        <p className="flash" role="status">
+          {flash}
+        </p>
+      )}
       <main className="hero">
         <section className="hero-copy">
           <h1>Video meetings that run in your browser.</h1>
