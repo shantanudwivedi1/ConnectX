@@ -21,3 +21,6 @@ yarn-error.log*
 .DS_Store
 .vscode/
 .idea/
+
+# Local Claude Code / tooling config
+.claude/
