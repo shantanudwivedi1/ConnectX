@@ -6,6 +6,8 @@ Browser-based video meetings: peer-to-peer WebRTC video and audio, screen sharin
 - **Backend:** Node.js, Express 5, Socket.IO signaling, Mongoose (`backend/`)
 - **Database:** MongoDB (Atlas in production)
 
+Project report and presentation (CA222B): [`docs/ConnectX_Project_Report.docx`](docs/ConnectX_Project_Report.docx) and [`docs/ConnectX_Presentation.pptx`](docs/ConnectX_Presentation.pptx).
+
 See `PRD.md` for the product spec, `PLAN.md` for the roadmap, and `CLAUDE.md` for contributor rules.
 
 ---
