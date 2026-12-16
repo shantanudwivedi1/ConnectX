@@ -22,5 +22,5 @@ yarn-error.log*
 .vscode/
 .idea/
 
-# Local Claude Code / tooling config
+# Local tooling config
 .claude/

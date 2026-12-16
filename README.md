@@ -8,7 +8,7 @@ Browser-based video meetings: peer-to-peer WebRTC video and audio, screen sharin
 
 Project report and presentation (CA222B): [`docs/ConnectX_Project_Report.docx`](docs/ConnectX_Project_Report.docx) and [`docs/ConnectX_Presentation.pptx`](docs/ConnectX_Presentation.pptx).
 
-See `PRD.md` for the product spec, `PLAN.md` for the roadmap, and `CLAUDE.md` for contributor rules.
+See `PRD.md` for the product spec.
 
 ---
 
