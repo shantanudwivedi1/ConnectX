@@ -378,16 +378,27 @@ export default function initSocketManager(io) {
       // Already-admitted participant coming back after a drop: skip the waiting room.
       const rejoin = consumeRejoinToken(room, payload?.rejoinToken);
       if (rejoin) {
-        const wasHost = room.hostSocketId === rejoin.socketId;
-        const old = pendingLeaves.get(rejoin.socketId);
+        const staleId = rejoin.socketId;
+        const wasHost = room.hostSocketId === staleId;
+        const old = pendingLeaves.get(staleId);
         if (old) {
-          // Swap the stale entry out directly so host isn't handed over in between.
           clearTimeout(old.timer);
-          pendingLeaves.delete(rejoin.socketId);
-          room.participants.delete(rejoin.socketId);
-          socketRooms.delete(rejoin.socketId);
-          releaseRejoinTokens(room, rejoin.socketId, false);
-          io.to(meetingCode).emit("user-left", { socketId: rejoin.socketId });
+          pendingLeaves.delete(staleId);
+        }
+        // Swap the stale entry out directly so host isn't handed over in between. This
+        // also covers a connection the server still thinks is alive (e.g. a phone that
+        // switched networks): the token proves it's the same client, so it's replaced
+        // instead of lingering as a duplicate "Reconnecting…" tile.
+        if (staleId !== socket.id && room.participants.has(staleId)) {
+          room.participants.delete(staleId);
+          socketRooms.delete(staleId);
+          releaseRejoinTokens(room, staleId, false);
+          io.to(meetingCode).emit("user-left", { socketId: staleId });
+        }
+        const staleSocket = staleId !== socket.id && io.sockets.sockets.get(staleId);
+        if (staleSocket) {
+          staleSocket.leave(meetingCode);
+          staleSocket.disconnect(true);
         }
         admit(socket, meetingCode, entry, {
           asHost: wasHost || isOwner || room.participants.size === 0,
