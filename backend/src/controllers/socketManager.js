@@ -442,8 +442,8 @@ export default function initSocketManager(io) {
       if (!target) return;
       target.media = { ...target.media, audio: false };
       io.to(target.socketId).emit("force-muted", { by: ctx.room.participants.get(socket.id)?.name || "The host" });
-      socket.to(ctx.meetingCode).emit("media-state", { socketId: target.socketId, ...target.media });
-      socket.emit("media-state", { socketId: target.socketId, ...target.media });
+      // Everyone except the muted participant (who updates itself on force-muted).
+      io.to(ctx.meetingCode).except(target.socketId).emit("media-state", { socketId: target.socketId, ...target.media });
     });
 
     socket.on("kick-participant", (payload) => {

@@ -198,6 +198,19 @@ export default function VideoMeet() {
     });
   };
 
+  // Status updates (mic/camera, recording, reconnecting) only change peers we
+  // already know. Never add a tile for an unknown id, including our own.
+  const updatePeer = (socketId, patch) => {
+    if (!socketId || socketId === socketRef.current?.id) return;
+    setPeers((list) => {
+      const idx = list.findIndex((p) => p.socketId === socketId);
+      if (idx === -1) return list;
+      const next = [...list];
+      next[idx] = { ...next[idx], ...patch };
+      return next;
+    });
+  };
+
   const closePeerConnection = (socketId) => {
     const pc = peerConnectionsRef.current[socketId];
     if (pc) {
@@ -604,10 +617,10 @@ export default function VideoMeet() {
 
     socket.on("user-left", ({ socketId }) => removePeer(socketId));
 
-    socket.on("user-reconnecting", ({ socketId }) => upsertPeer(socketId, { reconnecting: true }));
+    socket.on("user-reconnecting", ({ socketId }) => updatePeer(socketId, { reconnecting: true }));
 
     socket.on("user-reconnected", ({ socketId }) => {
-      upsertPeer(socketId, { reconnecting: false });
+      updatePeer(socketId, { reconnecting: false });
       const pc = peerConnectionsRef.current[socketId];
       if (pc && initiatorRef.current[socketId] && pc.connectionState !== "connected") {
         const st = (iceRestartRef.current[socketId] ||= { attempts: 0, timer: null });
@@ -616,7 +629,7 @@ export default function VideoMeet() {
       }
     });
 
-    socket.on("recording-state", ({ socketId, recording }) => upsertPeer(socketId, { recording: Boolean(recording) }));
+    socket.on("recording-state", ({ socketId, recording }) => updatePeer(socketId, { recording: Boolean(recording) }));
 
     socket.on("host-changed", ({ hostSocketId: host }) => {
       setHostSocketId(host);
@@ -651,7 +664,7 @@ export default function VideoMeet() {
     });
 
     socket.on("media-state", ({ socketId, audio, video, screen }) => {
-      upsertPeer(socketId, { media: { audio, video, screen } });
+      updatePeer(socketId, { media: { audio, video, screen } });
     });
 
     socket.on("chat-message", (message) => {
