@@ -161,6 +161,7 @@ Open http://localhost:3000. To try a call on one machine, open the meeting link 
 | frontend | `npm run build` | production bundle in `frontend/dist` (needs `VITE_BACKEND_URL`) |
 | frontend | `npm run preview` | serve the production bundle locally |
 | frontend | `npm run lint` | ESLint (unused code, React hooks rules) |
+| frontend | `npm test` | Node test runner for meeting-code generation and validation |
 
 ---
 
