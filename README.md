@@ -157,6 +157,7 @@ Open http://localhost:3000. To try a call on one machine, open the meeting link 
 |---|---|---|
 | backend | `npm run dev` | API + Socket.IO on :8000, restarts on file changes |
 | backend | `npm start` | production start (used by Render/Railway) |
+| backend | `npm test` | Node test runner for socket reconnection and rejoin-token behavior |
 | frontend | `npm run dev` | Vite dev server on :3000 |
 | frontend | `npm run build` | production bundle in `frontend/dist` (needs `VITE_BACKEND_URL`) |
 | frontend | `npm run preview` | serve the production bundle locally |
