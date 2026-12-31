@@ -115,3 +115,55 @@ test("an admitted guest reconnecting after a transport drop keeps one participan
   assert.equal(host.messages("user-joined").at(-1).socketId, replacement.id);
   assert.deepEqual(replacement.messages("join-pending"), []);
 });
+
+test("only the host can approve or reject a guest in the waiting room", async () => {
+  const { connect } = harness();
+  const host = await connect("moderation-host");
+  const member = await connect("moderation-member");
+  const waiting = await connect("moderation-waiting");
+  await join(host, "moderation-test", "Host");
+  await join(member, "moderation-test", "Member");
+  await host.receive("admit-user", { socketId: member.id });
+  await join(waiting, "moderation-test", "Waiting");
+
+  await member.receive("admit-user", { socketId: waiting.id });
+  await member.receive("reject-user", { socketId: waiting.id });
+  assert.deepEqual(member.messages("call-error"), [
+    { message: "Only the host can do that" },
+    { message: "Only the host can do that" },
+  ]);
+  assert.deepEqual(waiting.messages("room-joined"), []);
+  assert.deepEqual(waiting.messages("join-rejected"), []);
+
+  await host.receive("admit-user", { socketId: waiting.id });
+  assert.equal(waiting.messages("user-admitted").length, 1);
+  assert.equal(waiting.messages("room-joined").at(-1).hostSocketId, host.id);
+});
+
+test("signaling only reaches admitted peers in the same meeting", async () => {
+  const { connect } = harness();
+  const host = await connect("signal-host");
+  const peer = await connect("signal-peer");
+  const waiting = await connect("signal-waiting");
+  const outsider = await connect("signal-outsider");
+  await join(host, "signal-test", "Host");
+  await join(peer, "signal-test", "Peer");
+  await host.receive("admit-user", { socketId: peer.id });
+  await join(waiting, "signal-test", "Waiting");
+  await join(outsider, "other-signal-test", "Outsider");
+
+  const data = { type: "offer", sdp: "test-description" };
+  await waiting.receive("signal", { to: host.id, data });
+  await outsider.receive("signal", { to: host.id, data });
+  await host.receive("signal", { to: waiting.id, data });
+  await host.receive("signal", { to: outsider.id, data });
+  await host.receive("signal", { to: peer.id, data: { type: "invalid" } });
+  await host.receive("signal", { to: peer.id, data: { type: "offer", sdp: "x".repeat(70_000) } });
+  assert.deepEqual(host.messages("signal"), []);
+  assert.deepEqual(waiting.messages("signal"), []);
+  assert.deepEqual(outsider.messages("signal"), []);
+  assert.deepEqual(peer.messages("signal"), []);
+
+  await host.receive("signal", { to: peer.id, data });
+  assert.deepEqual(peer.messages("signal"), [{ from: host.id, data }]);
+});
