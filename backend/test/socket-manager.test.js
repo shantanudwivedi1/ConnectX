@@ -167,3 +167,48 @@ test("signaling only reaches admitted peers in the same meeting", async () => {
   await host.receive("signal", { to: peer.id, data });
   assert.deepEqual(peer.messages("signal"), [{ from: host.id, data }]);
 });
+
+test("chat ignores waiting guests and malformed messages and caps message length", async () => {
+  const { connect } = harness();
+  const host = await connect("chat-host");
+  const guest = await connect("chat-guest");
+  await join(host, "chat-validation-test", "Host");
+  await join(guest, "chat-validation-test", "Guest");
+
+  await guest.receive("chat-message", { text: "not admitted" });
+  await host.receive("chat-message", { text: "   " });
+  await host.receive("chat-message", { text: { invalid: true } });
+  assert.deepEqual(host.messages("chat-message"), []);
+
+  await host.receive("admit-user", { socketId: guest.id });
+  await guest.receive("chat-message", { text: "  hello  " });
+  await host.receive("chat-message", { text: "x".repeat(1200) });
+  const messages = host.messages("chat-message");
+  assert.equal(messages.length, 2);
+  assert.equal(messages[0].text, "hello");
+  assert.equal(messages[0].name, "Guest");
+  assert.equal(messages[1].text.length, 1000);
+  assert.deepEqual(guest.messages("chat-message"), messages);
+
+  const late = await connect("chat-late");
+  await join(late, "chat-validation-test", "Late");
+  await host.receive("admit-user", { socketId: late.id });
+  assert.deepEqual(late.messages("room-joined").at(-1).messages, messages);
+});
+
+test("chat rate limiting drops rapid messages and warns only once", async () => {
+  const { connect } = harness();
+  const host = await connect("spam-host");
+  const guest = await connect("spam-guest");
+  await join(host, "chat-rate-test", "Host");
+  await join(guest, "chat-rate-test", "Guest");
+  await host.receive("admit-user", { socketId: guest.id });
+
+  for (let i = 0; i < 12; i += 1) {
+    await guest.receive("chat-message", { text: `message ${i}` });
+  }
+  assert.equal(host.messages("chat-message").length, 8);
+  assert.deepEqual(guest.messages("call-error"), [
+    { message: "You're sending messages too quickly." },
+  ]);
+});
