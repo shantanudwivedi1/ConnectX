@@ -425,7 +425,9 @@ export default function initSocketManager(io) {
       const ctx = hostContext(socket, payload?.socketId);
       if (!ctx) return;
       const entry = ctx.room.waiting.get(payload.socketId);
-      const target = entry && io.sockets.sockets.get(payload.socketId);
+      // An unrelated meeting host cannot mutate another room’s queue mapping.
+      if (!entry) return;
+      const target = io.sockets.sockets.get(payload.socketId);
       if (!target) {
         ctx.room.waiting.delete(payload.socketId);
         waitingRooms.delete(payload.socketId);

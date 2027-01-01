@@ -212,3 +212,25 @@ test("chat rate limiting drops rapid messages and warns only once", async () => 
     { message: "You're sending messages too quickly." },
   ]);
 });
+
+test("cross-room admission cannot corrupt another waiting queue", async () => {
+  const { connect } = harness();
+  const hostA = await connect("queue-host-a");
+  const hostB = await connect("queue-host-b");
+  const guest = await connect("queue-guest-b");
+  await join(hostA, "queue-room-a", "Host A");
+  await join(hostB, "queue-room-b", "Host B");
+  await join(guest, "queue-room-b", "Guest");
+  assert.deepEqual(hostB.messages("waiting-list").at(-1).users.map((user) => user.socketId), [guest.id]);
+
+  await hostA.receive("admit-user", { socketId: guest.id });
+  assert.deepEqual(guest.messages("room-joined"), []);
+  assert.deepEqual(hostB.messages("waiting-list").at(-1).users.map((user) => user.socketId), [guest.id]);
+
+  await guest.receive("leave-call", {});
+  assert.deepEqual(hostB.messages("waiting-list").at(-1).users, []);
+
+  await hostB.receive("admit-user", { socketId: guest.id });
+  assert.deepEqual(guest.messages("user-admitted"), []);
+  assert.deepEqual(guest.messages("room-joined"), []);
+});
