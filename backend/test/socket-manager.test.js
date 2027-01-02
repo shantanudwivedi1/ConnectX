@@ -234,3 +234,49 @@ test("cross-room admission cannot corrupt another waiting queue", async () => {
   assert.deepEqual(guest.messages("user-admitted"), []);
   assert.deepEqual(guest.messages("room-joined"), []);
 });
+
+test("host authority and the waiting list transfer to the longest-present participant", async () => {
+  const { connect } = harness();
+  const host = await connect("handover-host");
+  const first = await connect("handover-first");
+  const second = await connect("handover-second");
+  const waiting = await connect("handover-waiting");
+  await join(host, "handover-test", "Host");
+  await join(first, "handover-test", "First");
+  await host.receive("admit-user", { socketId: first.id });
+  await join(second, "handover-test", "Second");
+  await host.receive("admit-user", { socketId: second.id });
+  await join(waiting, "handover-test", "Waiting");
+
+  await host.receive("leave-call", {});
+  assert.deepEqual(first.messages("host-changed"), [{ hostSocketId: first.id }]);
+  assert.deepEqual(second.messages("host-changed"), [{ hostSocketId: first.id }]);
+  assert.deepEqual(first.messages("waiting-list").at(-1).users.map((user) => user.socketId), [waiting.id]);
+
+  await host.receive("admit-user", { socketId: waiting.id });
+  await second.receive("admit-user", { socketId: waiting.id });
+  assert.deepEqual(waiting.messages("room-joined"), []);
+  await first.receive("admit-user", { socketId: waiting.id });
+  assert.equal(waiting.messages("room-joined").at(-1).hostSocketId, first.id);
+  assert.deepEqual(first.messages("waiting-list").at(-1).users, []);
+});
+
+test("a rejected guest cannot be admitted until submitting a fresh request", async () => {
+  const { connect } = harness();
+  const host = await connect("retry-host");
+  const guest = await connect("retry-guest");
+  await join(host, "reject-retry-test", "Host");
+  await join(guest, "reject-retry-test", "Guest");
+  await host.receive("reject-user", { socketId: guest.id });
+  assert.equal(guest.messages("join-rejected").length, 1);
+  assert.deepEqual(host.messages("waiting-list").at(-1).users, []);
+  await host.receive("admit-user", { socketId: guest.id });
+  assert.deepEqual(guest.messages("room-joined"), []);
+
+  await join(guest, "reject-retry-test", "Guest");
+  assert.equal(guest.messages("join-pending").length, 2);
+  assert.deepEqual(host.messages("waiting-list").at(-1).users.map((user) => user.socketId), [guest.id]);
+  await host.receive("admit-user", { socketId: guest.id });
+  assert.equal(guest.messages("room-joined").length, 1);
+  assert.deepEqual(host.messages("waiting-list").at(-1).users, []);
+});
